@@ -38,7 +38,7 @@ jobs:
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
         with:
-          packages: 'platforms;android-35 build-tools;35.0.0'
+          packages: 'platforms;android-36 build-tools;35.0.0 build-tools;36.0.0'
 
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
 
@@ -212,6 +212,23 @@ jobs:
       # saying 127 while the phone's app list said 1.0, and the number the person can see is the
       # worst of the three to lose.
       # ─────────────────────────────────────────────────────────────────────────────────────
+      # THE GOOGLE PLAY BUNDLE (14.12.2026, the first Play release). Same signing key as the APK,
+      # so the key Play knows as the upload key is the one key this repository has always used.
+      # Built with -Pstore=play: BuildConfig.PLAY_STORE is true and the in-app GitHub updater is
+      # off, because Play forbids an app updating itself by any route but Play's own.
+      - name: Build the Play bundle
+        run: |
+          set -euo pipefail
+          ./gradlew :app:bundleRelease -Pstore=play --no-daemon
+          AAB=$(find app/build/outputs/bundle/release -name '*.aab' | head -1)
+          echo "bundle: $AAB ($(stat -c%s "$AAB") bytes)"
+          HITS=$(unzip -p "$AAB" | strings -a | grep -acE '(gsk_|AIza|ghp_|github_pat_|sk-ant-|xox[baprs]-)[A-Za-z0-9_-]{20,}' || true)
+          echo "key-shaped strings in the bundle: ${HITS:-0}"
+          [ "${HITS:-0}" = "0" ]
+          VER=$(jarsigner -verify "$AAB" 2>&1 || true)
+          echo "$VER" | tail -1
+          echo "$VER" | grep -q "jar verified"
+
       - name: "Gate G1 — the three numbers agree, and G7 baselines"
         env:
           V: ${{ steps.provenance.outputs.version }}
@@ -265,8 +282,11 @@ jobs:
             echo "published=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          echo "publishing $OUT as tag v${V}"
-          gh release create "v${V}" "$OUT" \
+          AAB=$(find app/build/outputs/bundle/release -name '*.aab' | head -1)
+          AAB_OUT="${V}-stopwatch-v${V}-play.aab"
+          cp "$AAB" "$AAB_OUT"
+          echo "publishing $OUT and $AAB_OUT as tag v${V}"
+          gh release create "v${V}" "$OUT" "$AAB_OUT" --latest \
             --title "Stopwatch v${V}" \
             --notes "Minimalist stopwatch by Mantra Productions. Black screen, six digits, three transport controls, an orientation lock and a swatch grid. Build ${GITHUB_RUN_NUMBER} from $(git rev-parse --short HEAD)."
           echo "published=true" >> "$GITHUB_OUTPUT"
@@ -292,7 +312,9 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4, resolved 21.9.2026
         with:
           name: stopwatch-v${{ steps.provenance.outputs.version }}-build${{ github.run_number }}
-          path: app/build/outputs/apk/release/*.apk
+          path: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
 
       # versioning.md 4: only the last two builds stay. Runs only after publish succeeds, so a

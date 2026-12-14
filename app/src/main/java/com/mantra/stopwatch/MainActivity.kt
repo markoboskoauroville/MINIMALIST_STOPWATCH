@@ -1545,7 +1545,8 @@ private fun SettingsGrid(
                 maxLines = 1,
                 softWrap = false,
                 modifier = Modifier
-                    .clickable {
+                    // The Play build never asks GitHub: Play policy, and Play updates it itself.
+                    .clickable(enabled = !BuildConfig.PLAY_STORE) {
                         val state = update
                         if (state is UpdateState.Available) {
                             UpdateCheck.download(context, state.url)

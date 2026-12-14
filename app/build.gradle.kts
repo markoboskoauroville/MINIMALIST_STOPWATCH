@@ -12,6 +12,11 @@ val appVersion = (project.findProperty("appVersion") as String? ?: "1").trim().t
 // The signing key is a repository secret restored by the workflow. Locally the file is absent
 // and the release build falls back to unsigned, which is correct: a build made on a desk is not
 // a build that may be delivered, and G1 of the delivery gate says so in as many words.
+// THE STORE BUILD. Google Play forbids an app that updates itself by any route but Play's own, so
+// the bundle made for Play (`-Pstore=play`) carries PLAY_STORE = true and its version line in the
+// settings is only a label: nothing asks GitHub. The APK on the GitHub release keeps its updater.
+val playStore = (project.findProperty("store") as String?)?.trim() == "play"
+
 val keystoreProperties = Properties().apply {
     val f = rootProject.file("keystore.properties")
     if (f.exists()) f.inputStream().use { load(it) }
@@ -19,14 +24,16 @@ val keystoreProperties = Properties().apply {
 
 android {
     namespace = "com.mantra.stopwatch"
-    compileSdk = 35
+    // Google Play, 14.12.2026: a NEW app must target Android 16 (API 36) to be accepted at all.
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.mantra.stopwatch"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = appVersion
         versionName = appVersion.toString()
+        buildConfigField("boolean", "PLAY_STORE", playStore.toString())
     }
 
     signingConfigs {
